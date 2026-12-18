@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "dgSpecHash": "E/BgcLrVYcQ=",
+  "success": true,
+  "projectFilePath": "/workspaces/Player-Bar-In-Main-Panel-/PlayerBarInMainPlayer.csproj",
+  "expectedPackageFiles": [
+    "/home/codespace/.nuget/packages/microsoft.netframework.referenceassemblies/1.0.3/microsoft.netframework.referenceassemblies.1.0.3.nupkg.sha512",
+    "/home/codespace/.nuget/packages/microsoft.netframework.referenceassemblies.net48/1.0.3/microsoft.netframework.referenceassemblies.net48.1.0.3.nupkg.sha512"
+  ],
+  "logs": []
+}

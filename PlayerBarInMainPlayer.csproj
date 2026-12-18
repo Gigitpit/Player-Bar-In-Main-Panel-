@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>7.3</LangVersion>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>mb_PlayerBarInMainPlayer</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="MusicBeeInterface.cs" />
+    <Compile Remove="SpectrumRoundPlugin.cs" />
+    <Compile Remove="PopupPlugin.cs" />
+  </ItemGroup>
+  <Target Name="CreatePlayerBarInMainPlayerDataDirectory" AfterTargets="Build">
+    <MakeDir Directories="$(TargetDir)PlayerBarInMainPlayer" />
+  </Target>
+</Project>

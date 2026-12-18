@@ -1,1 +1,1 @@
-# Player-Bar-In-Main-Panel-
+# PlayerBarInMainPlayer
