@@ -27,4 +27,4 @@ The project targets .NET Framework 4.8 and uses Windows Forms. Build `PlayerBarI
 
 ## Plugin data
 
-Plugin settings and generated data are stored in a `PlayerBarInMainPlayer` folder beside the plugin assembly. Existing `NowPlayingSection` settings are migrated automatically. The folder can contain settings files, logs, custom icons, and saved profiles.
+Plugin settings and generated data are stored in a `PlayerBarInMainPlayer` folder beside the plugin assembly. Existing `NowPlayingSection` settings are migrated automatically. The folder can contain settings files, custom icons, and saved profiles.

@@ -9,7 +9,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Security.Policy;
 using System.Text;
@@ -25,7 +24,6 @@ namespace MusicBeePlugin
 
     internal sealed class GradientTheaterSettings
     {
-        public bool LoggingEnabled = true;
         public bool ShowPlayerControls = true;
         public bool ShowVolumeSlider = true;
         public int[] PlayerControlButtonSizes = Enumerable.Repeat(34, 23).ToArray();
@@ -245,141 +243,17 @@ namespace MusicBeePlugin
         }
     }
 
-    /// <summary>
-    /// Writes plugin log messages to PlayerBarInMainPlayer\Logs\PlayerBarInMainPlayer.log.
-    /// </summary>
-    internal static class PluginLog
+    /// <summary>Writes diagnostics to the debugger without creating log files.</summary>
+    internal static class PluginDiagnostics
     {
-        private const long MaximumLogBytes = 1024 * 1024;
-        private static readonly object Sync = new object();
-        private static string _logPath;
-        public static volatile bool Enabled = true;
-
-        public static void Initialise(string logDirectory)
-        {
-            if (string.IsNullOrWhiteSpace(logDirectory))
-                throw new ArgumentException("A plugin log directory is required.", "logDirectory");
-
-            try
-            {
-                Directory.CreateDirectory(logDirectory);
-                lock (Sync)
-                {
-                    _logPath = Path.Combine(logDirectory, "PlayerBarInMainPlayer.log");
-                    foreach (string legacyPath in new[]
-                    {
-                        Path.Combine(logDirectory, "Loudness.log"),
-                        Path.Combine(logDirectory, "Loudness-error.log"),
-                        Path.Combine(logDirectory, "GradientTheater.log"),
-                        Path.Combine(logDirectory, "GradientTheater.old.log"),
-                        Path.Combine(logDirectory, "NowPlayingSection.log"),
-                        Path.Combine(logDirectory, "NowPlayingSection.old.log"),
-                        Path.Combine(logDirectory, "GradientTheatreMode", "Logs", "GradientTheater.log"),
-                        Path.Combine(logDirectory, "GradientTheatreMode", "Logs", "GradientTheater.old.log")
-                    })
-                    {
-                        try { ImportLegacyLog(legacyPath); }
-                        catch (Exception ex) { System.Diagnostics.Debug.WriteLine("Could not import legacy plugin log: " + ex); }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                lock (Sync) _logPath = null;
-                System.Diagnostics.Debug.WriteLine("Could not initialize the PlayerBarInMainPlayer plugin log: " + ex);
-            }
-        }
-
-        private static void ImportLegacyLog(string path)
-        {
-            if (string.Equals(path, _logPath, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
-                return;
-
-            string content = File.ReadAllText(path);
-            if (content.Length > 0)
-            {
-                File.AppendAllText(_logPath, Environment.NewLine + "--- Imported legacy log: " +
-                    Path.GetFileName(path) + " ---" + Environment.NewLine + content);
-            }
-            File.Delete(path);
-        }
-
-        public static string LogPath
-        {
-            get { lock (Sync) return _logPath; }
-        }
-
-        public static void Delete()
-        {
-            lock (Sync)
-            {
-                if (string.IsNullOrWhiteSpace(_logPath))
-                    throw new InvalidOperationException("The plugin log has not been initialized.");
-
-                if (File.Exists(_logPath))
-                    File.Delete(_logPath);
-                string directory = Path.GetDirectoryName(_logPath);
-                foreach (string oldLog in new[]
-                {
-                    Path.Combine(directory, "PlayerBarInMainPlayer.old.log"),
-                    Path.Combine(directory, "NowPlayingSection.log"),
-                    Path.Combine(directory, "NowPlayingSection.old.log"),
-                    Path.Combine(directory, "GradientTheater.log"),
-                    Path.Combine(directory, "GradientTheater.old.log"),
-                    Path.Combine(directory, "Loudness.log"),
-                    Path.Combine(directory, "Loudness-error.log"),
-                    Path.Combine(directory, "GradientTheatreMode", "Logs", "GradientTheater.log"),
-                    Path.Combine(directory, "GradientTheatreMode", "Logs", "GradientTheater.old.log")
-                })
-                {
-                    if (File.Exists(oldLog))
-                        File.Delete(oldLog);
-                }
-            }
-        }
-
         public static void Message(string message)
         {
-            Write(message);
+            Debug.WriteLine("PlayerBarInMainPlayer: " + message);
         }
 
         public static void Error(string operation, Exception ex)
         {
-            Write(operation + ": " + ex.GetType().Name + ": " + ex.Message +
-                (ex.StackTrace != null ? Environment.NewLine + "    " +
-                    ex.StackTrace.Replace(Environment.NewLine, Environment.NewLine + "    ") : string.Empty));
-        }
-
-        private static void Write(string text)
-        {
-            if (!Enabled)
-                return;
-            try
-            {
-                lock (Sync)
-                {
-                    if (_logPath != null)
-                    {
-                        FileInfo info = new FileInfo(_logPath);
-                        if (info.Exists && info.Length > MaximumLogBytes)
-                        {
-                            string archive = Path.Combine(info.DirectoryName, "PlayerBarInMainPlayer.old.log");
-                            if (File.Exists(archive))
-                                File.Delete(archive);
-                            File.Move(_logPath, archive);
-                        }
-                        File.AppendAllText(_logPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff",
-                            CultureInfo.InvariantCulture) + " [T" + Thread.CurrentThread.ManagedThreadId +
-                            "] " + text + Environment.NewLine);
-                        return;
-                    }
-                }
-                System.Diagnostics.Debug.WriteLine("PlayerBarInMainPlayer " + text);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine("Could not write the PlayerBarInMainPlayer plugin log: " + ex);
-            }
+            Debug.WriteLine("PlayerBarInMainPlayer: " + operation + ": " + ex);
         }
     }
 
@@ -478,11 +352,11 @@ namespace MusicBeePlugin
                     }
                 }
                 else
-                    PluginLog.Message("MusicBee API has no MB_InvokeCommand; custom buttons can only send keyboard shortcuts");
+                    PluginDiagnostics.Message("MusicBee API has no MB_InvokeCommand; custom buttons can only send keyboard shortcuts");
             }
             catch (Exception ex)
             {
-                PluginLog.Error("read MusicBee command list", ex);
+                PluginDiagnostics.Error("read MusicBee command list", ex);
             }
             _musicBeeCommandNames = names;
             return names;
@@ -504,7 +378,7 @@ namespace MusicBeePlugin
             }
             catch (Exception ex)
             {
-                PluginLog.Error("run MusicBee command " + name, ex);
+                PluginDiagnostics.Error("run MusicBee command " + name, ex);
                 return false;
             }
         }
@@ -571,7 +445,7 @@ namespace MusicBeePlugin
             }
             catch (Exception ex)
             {
-                PluginLog.Error("find MusicBee main window", ex);
+                PluginDiagnostics.Error("find MusicBee main window", ex);
             }
             foreach (Form form in forms)
             {
@@ -626,12 +500,12 @@ namespace MusicBeePlugin
             }
             catch (Exception ex)
             {
-                PluginLog.Error("scan MusicBee menus", ex);
+                PluginDiagnostics.Error("scan MusicBee menus", ex);
             }
             if (!_actionScanLogged)
             {
                 _actionScanLogged = true;
-                PluginLog.Message("custom button commands found in MusicBee's menus: " +
+                PluginDiagnostics.Message("custom button commands found in MusicBee's menus: " +
                     menuCount.ToString(CultureInfo.InvariantCulture) + "; top-level menus: " + string.Join(", ", topLevel.ToArray()));
             }
             return entries;
@@ -660,7 +534,7 @@ namespace MusicBeePlugin
             }
             catch (Exception ex)
             {
-                PluginLog.Error("run MusicBee action " + value, ex);
+                PluginDiagnostics.Error("run MusicBee action " + value, ex);
                 return false;
             }
         }
@@ -753,7 +627,7 @@ namespace MusicBeePlugin
             }
             catch (Exception ex)
             {
-                PluginLog.Error("send keyboard shortcut " + text, ex);
+                PluginDiagnostics.Error("send keyboard shortcut " + text, ex);
                 return false;
             }
         }
@@ -774,14 +648,12 @@ namespace MusicBeePlugin
             _fieldNameApi = _api;
             LoadSettings();
             _settings.ShowPlayerControls = true;
-            PluginLog.Initialise(Path.Combine(_settingsDirectory, "Logs"));
-            PluginLog.Message("plugin started; log file: " + PluginLog.LogPath);
             if (!string.IsNullOrWhiteSpace(_settingsFilePath) && !File.Exists(_settingsFilePath))
                 SaveSettings();
             _audioTimer.Tick += HandleAudioTimerTick;
 
             try { InitialiseToolbarTools(apiInterfacePtr); }
-            catch (Exception ex) { PluginLog.Error("start toolbar tools", ex); }
+            catch (Exception ex) { PluginDiagnostics.Error("start toolbar tools", ex); }
 
             return new PluginInfo
             {
@@ -804,7 +676,7 @@ namespace MusicBeePlugin
         public void Close(PluginCloseReason reason)
         {
             try { CloseToolbarTools(reason); }
-            catch (Exception ex) { PluginLog.Error("close toolbar tools", ex); }
+            catch (Exception ex) { PluginDiagnostics.Error("close toolbar tools", ex); }
 
             _audioTimer.Stop();
             _audioTimer.Tick -= HandleAudioTimerTick;
@@ -835,7 +707,7 @@ namespace MusicBeePlugin
                                 panel.Invalidate();
                         }));
                     }
-                    catch (Exception ex) { PluginLog.Error("refresh integrated toolbar", ex); }
+                    catch (Exception ex) { PluginDiagnostics.Error("refresh integrated toolbar", ex); }
                 }
                 else
                     panel.Invalidate();
@@ -963,12 +835,12 @@ namespace MusicBeePlugin
 
         private void TracePluginError(string operation, Exception ex)
         {
-            PluginLog.Error(operation, ex);
+            PluginDiagnostics.Error(operation, ex);
         }
 
         private void TracePluginMessage(string message)
         {
-            PluginLog.Message(message);
+            PluginDiagnostics.Message(message);
         }
 
         public void ReceiveNotification(string sourceFileUrl, NotificationType type)
@@ -1085,54 +957,6 @@ namespace MusicBeePlugin
                 Panel iconRoundness = CreateSlider(_settings.PlayerBarIconRoundness, 0, 100, "%", 5);
                 Panel neumorphStrength = CreateSlider(_settings.PlayerBarNeumorphStrength, 10, 100, "%", 5);
                 FlowLayoutPanel playerLayoutEditor = CreatePlayerLayoutEditor();
-
-
-
-
-
-
-                Button deletePluginLog = new Button { Text = "Delete plugin log", Width = 125, Height = 30 };
-                deletePluginLog.Click += delegate
-                {
-                    if (MessageBox.Show("Delete the PlayerBarInMainPlayer plugin log and its rotated archive?",
-                        "Delete plugin log", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
-                        return;
-                    try
-                    {
-                        PluginLog.Delete();
-                        deletePluginLog.Text = "Plugin log deleted";
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show("Could not delete the plugin log:\n" + ex.Message,
-                            "Delete plugin log", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    }
-                };
-                CheckBox loggingEnabled = CreateSettingCheckBox("Enable plugin log", _settings.LoggingEnabled);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -1292,8 +1116,6 @@ namespace MusicBeePlugin
                     _settings.MiniDisplayFillBottomArgb = ((Color)miniFillBottom.Tag).ToArgb();
                     _settings.MiniDisplayFillMiddleEnabled = miniFillMiddleOn.Checked;
                     _settings.MiniDisplayFillMiddleArgb = ((Color)miniFillMiddle.Tag).ToArgb();
-                    _settings.LoggingEnabled = loggingEnabled.Checked;
-                    PluginLog.Enabled = _settings.LoggingEnabled;
                     _settings.ShowPlayerControls = true;
                     _settings.PlayerControlSpacing = SliderValue(playerControlSpacing);
                     _settings.PlayerControlsHorizontalOffset = SliderValue(playerControlsOffsetX);
@@ -1370,7 +1192,6 @@ namespace MusicBeePlugin
                         applyControls();
                     };
                 }
-                loggingEnabled.CheckedChanged += delegate { applyControls(); };
                 playerButtonStyle.SelectedIndexChanged += delegate { applyControls(); };
 
                 form.ShowDialog(owner);
@@ -2969,7 +2790,7 @@ namespace MusicBeePlugin
                     if (!_fieldNameLookupLogged)
                     {
                         _fieldNameLookupLogged = true;
-                        PluginLog.Message("MusicBee API has no Setting_GetFieldName; virtual tags keep their numbers");
+                        PluginDiagnostics.Message("MusicBee API has no Setting_GetFieldName; virtual tags keep their numbers");
                     }
                     return null;
                 }
@@ -2980,7 +2801,7 @@ namespace MusicBeePlugin
                 if (!_fieldNameLookupLogged)
                 {
                     _fieldNameLookupLogged = true;
-                    PluginLog.Error("read field name", ex);
+                    PluginDiagnostics.Error("read field name", ex);
                 }
                 return null;
             }
@@ -3418,7 +3239,6 @@ namespace MusicBeePlugin
 
         private static void CopySettings(GradientTheaterSettings source, GradientTheaterSettings destination)
         {
-            destination.LoggingEnabled = source.LoggingEnabled;
             destination.ShowPlayerControls = source.ShowPlayerControls;
             destination.ShowVolumeSlider = source.ShowVolumeSlider;
             destination.PlayerControlButtonSizes = (int[])source.PlayerControlButtonSizes.Clone();
@@ -3923,7 +3743,6 @@ namespace MusicBeePlugin
                     }
                     switch (parts[0])
                     {
-                        case "LoggingEnabled": if (bool.TryParse(parts[1], out bool loggingOn)) { _settings.LoggingEnabled = loggingOn; PluginLog.Enabled = loggingOn; } break;
                         case "ShowPlayerControls": if (bool.TryParse(parts[1], out bool showPlayerControls)) _settings.ShowPlayerControls = showPlayerControls; break;
                         case "ShowVolumeSlider": if (bool.TryParse(parts[1], out bool showVolumeSlider)) _settings.ShowVolumeSlider = showVolumeSlider; break;
                         case "ShowPlaybackProgress": if (bool.TryParse(parts[1], out bool showPlaybackProgress)) _settings.ShowPlaybackProgress = showPlaybackProgress; break;
@@ -4081,7 +3900,6 @@ namespace MusicBeePlugin
                 return false;
             }
             string[] lines = new[] {
-                "LoggingEnabled=" + _settings.LoggingEnabled.ToString(CultureInfo.InvariantCulture),
                 "ShowPlayerControls=" + _settings.ShowPlayerControls.ToString(CultureInfo.InvariantCulture),
                 "ShowVolumeSlider=" + _settings.ShowVolumeSlider.ToString(CultureInfo.InvariantCulture),
                 "ShowPlaybackProgress=" + _settings.ShowPlaybackProgress.ToString(CultureInfo.InvariantCulture),
@@ -4896,7 +4714,7 @@ namespace MusicBeePlugin
 
         private void TraceArtworkError(string operation, Exception ex)
         {
-            PluginLog.Error(operation, ex);
+            PluginDiagnostics.Error(operation, ex);
         }
 
         private void ClearArtworkCache()
@@ -7785,7 +7603,7 @@ namespace MusicBeePlugin
             try { oldFiles = Directory.GetFiles(oldDirectory, "*", SearchOption.AllDirectories); }
             catch (Exception ex)
             {
-                PluginLog.Error("list former ToolbarTools files", ex);
+                PluginDiagnostics.Error("list former ToolbarTools files", ex);
                 return;
             }
             foreach (string source in oldFiles)
@@ -7804,7 +7622,7 @@ namespace MusicBeePlugin
                 }
                 catch (Exception ex)
                 {
-                    PluginLog.Error("migrate toolbar settings file " + relativePath, ex);
+                    PluginDiagnostics.Error("migrate toolbar settings file " + relativePath, ex);
                 }
             }
         }
@@ -7823,7 +7641,7 @@ namespace MusicBeePlugin
             try { oldFiles = Directory.GetFiles(legacyDirectory); }
             catch (Exception ex)
             {
-                PluginLog.Error("list legacy toolbar settings", ex);
+                PluginDiagnostics.Error("list legacy toolbar settings", ex);
                 return;
             }
             foreach (string source in oldFiles)
@@ -7844,7 +7662,7 @@ namespace MusicBeePlugin
                 }
                 catch (Exception ex)
                 {
-                    PluginLog.Error("migrate legacy toolbar setting " + name, ex);
+                    PluginDiagnostics.Error("migrate legacy toolbar setting " + name, ex);
                 }
             }
         }
@@ -8180,7 +7998,7 @@ namespace MusicBeePlugin
 
         private void Trace(string message)
         {
-            PluginLog.Message("Toolbar Tools: " + message);
+            PluginDiagnostics.Message("Toolbar Tools: " + message);
         }
     }
 
@@ -8233,7 +8051,7 @@ namespace MusicBeePlugin
                         catch (Exception ex)
                         {
                             legacyCombinedStorePath = source;
-                            PluginLog.Error("migrate combined toolbar settings", ex);
+                            PluginDiagnostics.Error("migrate combined toolbar settings", ex);
                         }
                     }
                 }
@@ -8265,7 +8083,7 @@ namespace MusicBeePlugin
                 }
                 catch (Exception ex)
                 {
-                    PluginLog.Error("read toolbar settings " + sourcePath, ex);
+                    PluginDiagnostics.Error("read toolbar settings " + sourcePath, ex);
                     throw;
                 }
             }
@@ -9752,7 +9570,7 @@ namespace MusicBeePlugin
 
         private void Trace(string message)
         {
-            PluginLog.Message("Equaliser Panel: " + message);
+            PluginDiagnostics.Message("Equaliser Panel: " + message);
         }
 
 
@@ -11230,7 +11048,6 @@ namespace MusicBeePlugin
         public void Init(MusicBeeApiInterface api)
         {
             Log("Initialise entered");
-            try { AppDomain.CurrentDomain.FirstChanceException += OnFirstChance; } catch { }
             try
             {
                 InitialiseCore(api);
@@ -11243,31 +11060,14 @@ namespace MusicBeePlugin
             }
         }
 
-        // Step-by-step trace kept with PlayerBarInMainPlayer's plugin data.
         private static void Log(string message)
         {
-            PluginLog.Message("Loudness: " + message);
+            PluginDiagnostics.Message("Loudness: " + message);
         }
 
-        // Records where any NullReferenceException is thrown anywhere in MusicBee (including MusicBee's own code),
-        // so a failure that happens after Initialise returns can be located. Capped to keep the log short.
-        private static int firstChanceLogged;
-
-        private static void OnFirstChance(object sender, FirstChanceExceptionEventArgs e)
-        {
-            try
-            {
-                if (!(e.Exception is NullReferenceException)) return;
-                if (Interlocked.Increment(ref firstChanceLogged) > 12) return;
-                Log("NullReferenceException thrown. Stack:" + Environment.NewLine + new StackTrace(1, false));
-            }
-            catch { }
-        }
-
-        // Writes the full exception (with stack trace) alongside the plugin's other logs.
         private static void LogFatal(string where, Exception ex)
         {
-            PluginLog.Error("Loudness " + where, ex);
+            PluginDiagnostics.Error("Loudness " + where, ex);
         }
 
         private void InitialiseCore(MusicBeeApiInterface api)
@@ -11309,7 +11109,6 @@ namespace MusicBeePlugin
         public void Close(PluginCloseReason reason)
         {
             Log("Close: " + reason);
-            try { AppDomain.CurrentDomain.FirstChanceException -= OnFirstChance; } catch { }
             // Close runs on MusicBee's thread: leave the user on the preset they started from.
             try { if (loudnessActive) ApplyMode(0); } catch { }
         }
@@ -11343,7 +11142,7 @@ namespace MusicBeePlugin
 
         private void Trace(string message)
         {
-            PluginLog.Message("Loudness: " + message);
+            PluginDiagnostics.Message("Loudness: " + message);
         }
 
         // ---- Switching (must run on MusicBee's UI thread) -------------------------------------------------
@@ -12186,7 +11985,7 @@ namespace MusicBeePlugin
 
         private void ShowOverlayNotice(string text, int milliseconds)
         {
-            PluginLog.Message("Loudness: " + text);
+            PluginDiagnostics.Message("Loudness: " + text);
         }
     }
 
@@ -12436,7 +12235,7 @@ namespace MusicBeePlugin
 
         private void Trace(string message)
         {
-            PluginLog.Message("Output Device: " + message);
+            PluginDiagnostics.Message("Output Device: " + message);
         }
 
         // ---- Output device handling -------------------------------------------------------------------------
